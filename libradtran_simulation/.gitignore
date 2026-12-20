@@ -1,0 +1,28 @@
+# Credentials
+.env
+.env.*
+!.env.example
+.cdsapirc
+credentials.json
+secrets.json
+*.key
+*.pem
+
+# Python and Jupyter
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+.venv/
+venv/
+
+# Generated files
+*.idx
+*.log
+*.sqlite
+randomseed
+*:Zone.Identifier
+
+# Large image files
+*.fits
+*.tiff
+
