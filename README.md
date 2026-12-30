@@ -10,13 +10,13 @@ Estimate the fraction of direct starlight lost in the atmosphere **above a ballo
 | Investigate the integration limit | `python reproduce_altair.py --boundary` | Same files, no additional downloads |
 | Rerun the original data retrieval and both spectra | [LIBRADTRAN_04.ipynb](libradtran_simulation/ATM_EXT/LIBRADTRAN_04.ipynb) | Original image, matching CSV, internet access and Copernicus credentials |
 
-The numbered notebooks are successive versions. Start with **04**. There is no need to run 01–03. The separate `ATMEXT/Extinction-Modeling` Git reference concerns earlier image analysis and is unnecessary for this simulation.
+The numbered notebooks are successive versions. Start with **04**. There is no need to run 01–03.
 
 ## Software and acknowledgements
 
 This project uses [**libradtranpy**](https://github.com/LSSTDESC/libradtranpy), the Python wrapper developed by the [LSST Dark Energy Science Collaboration (DESC)](https://github.com/LSSTDESC). All four simulation notebooks call [`libsimulateVisible.ProcessSimulation`](https://github.com/LSSTDESC/libradtranpy/blob/fd70d2a704e177dd0c8e98c1bcdd8267dd5c42fe/src/libradtranpy/libsimulateVisible.py#L130). The wrapper prepares the atmospheric inputs, runs [libRadtran](https://www.libradtran.org/)'s `uvspec` solver and returns the wavelength grid and direct-beam spectrum to Python.
 
-The offline check uses [upstream revision `fd70d2a`](https://github.com/LSSTDESC/libradtranpy/commit/fd70d2a704e177dd0c8e98c1bcdd8267dd5c42fe). The original flight analysis used a locally modified copy. Its exact changes are not included in this repository.
+The offline check uses [upstream revision `fd70d2a`](https://github.com/LSSTDESC/libradtranpy/commit/fd70d2a704e177dd0c8e98c1bcdd8267dd5c42fe). The original flight analysis used a locally modified copy. The [optional patch](libradtranpy_fixes.patch) preserves those changes. Follow the setup below to run either version.
 
 ## 1. Set up the software
 
@@ -49,9 +49,42 @@ python -c 'from libradtranpy import libsimulateVisible as v; print(v.__file__)'
 
 Check that the executable and atmosphere data exist and that the printed module path points into the wrapper clone. The visible-light calculation ran with the pinned upstream source without any thermal-wrapper patches.
 
+### Optional local wrapper changes
+
+Skip this section for the 650 nm baseline. To recreate the local wrapper used during development, apply [libradtranpy_fixes.patch](libradtranpy_fixes.patch) once to a clean checkout of the revision installed above. Start in the `Atmospheric-Extinction-Pipeline` root with the environment active. The wrapper is installed in editable mode, so its source changes take effect in a new Python process. Restart any running notebook kernel.
+
+```bash
+wrapper="$(cd ../libradtranpy && pwd)" &&
+patch_file="$PWD/libradtranpy_fixes.patch" &&
+test "$(git -C "$wrapper" rev-parse HEAD)" = "fd70d2a704e177dd0c8e98c1bcdd8267dd5c42fe" &&
+git -C "$wrapper" apply --check "$patch_file" &&
+git -C "$wrapper" apply "$patch_file" &&
+git -C "$wrapper" diff --stat HEAD
+```
+
+Expect three files changed, 13 insertions and 24 deletions. If the check fails, verify the revision and check for existing edits with `git -C ../libradtranpy status --short`. The author's original working copy already has these edits.
+
+- `UVspec3.py` imports `Popen` and `PIPE` for the file-based solver call.
+- `libsimulateThermal.py` uses `run_with_files` in the thermal `ProcessSimulation` function. The separate thermal `ProcessSimulationaer` function still uses the old call and is outside this example.
+- `test_libsimulateVisible.py` supplies the aerosol argument and checks the returned arrays. It no longer requires a fixed 951-row file. The visible calculation in `libsimulateVisible.py` is unchanged.
+
+Run the six visible tests from a fresh temporary directory. This isolates the wrapper's `CleanSimDir()`, which deletes a directory named `simulations` in the current working directory.
+
+```bash
+wrapper="$(cd ../libradtranpy && pwd)" &&
+(
+    work="$(mktemp -d)" && cd "$work" &&
+    python -m unittest discover -v -s "$wrapper/tests/libradtranpy" -p 'test_libsimulateVisible.py'
+)
+```
+
+The patched tests passed on Linux with libRadtran 2.0.6. The offline script printed **4.85576%** at 650 nm with both wrapper versions. This comparison checks reproducibility for one observation. The patch does not address scattering into the camera aperture or change the atmospheric integration.
+
+The [upstream MIT licence](LICENSE-libradtranpy.txt) accompanies the wrapper changes.
+
 ## 2. Reproduce one observation offline
 
-From the directory containing `libradtran_simulation/`, place the supplied `reproduce_altair.py` alongside that directory if it is not already there. Run
+From the repository root, run
 
 ```bash
 python reproduce_altair.py
@@ -70,7 +103,7 @@ The script reads the tracking row and the 22:00 UTC profile from the committed f
 
 A PASS means numerical agreement within 0.001 percentage points. This tolerance checks reproducibility. It does not estimate physical uncertainty. The ground result of 12.99248% is from the saved notebook only. The offline script does not reconstruct the full ground weather inputs.
 
-**Reference environment.** Tested against [the uploaded revision](https://github.com/thomasyoung2619-cyber/Atmospheric-Extinction-Pipeline/tree/d6d6c6d048d9fafb83b4d32f3f7a01010d5cd326) on Linux using Python 3.12.16, libRadtran 2.0.6, the pinned wrapper source, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2, Astropy 8.0.3, xarray 2026.12.0, cfgrib 0.9.15.1 and eccodes 2.50.1. The test used unpacked conda-forge solver packages. The Conda installation commands are a suggested setup. The original notebook records Python 3.14.6.
+**Reference environment.** Tested against [the uploaded revision](https://github.com/thomasyoung2619-cyber/Atmospheric-Extinction-Pipeline/tree/0f744f0624259bc98c39cb996e31c4b140ab1fc1) on Linux using Python 3.12.16, libRadtran 2.0.6, the pinned wrapper source, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2, Astropy 8.0.3, xarray 2026.12.0, cfgrib 0.9.15.1 and eccodes 2.50.1. The test used unpacked conda-forge solver packages. The Conda installation commands are a suggested setup. The original notebook records Python 3.14.6.
 
 ## 3. Run the original notebook with live data
 

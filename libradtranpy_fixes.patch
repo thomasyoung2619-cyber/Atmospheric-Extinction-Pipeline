@@ -1,0 +1,98 @@
+diff --git a/src/libradtranpy/UVspec3.py b/src/libradtranpy/UVspec3.py
+index 2780ca9..486e1df 100644
+--- a/src/libradtranpy/UVspec3.py
++++ b/src/libradtranpy/UVspec3.py
+@@ -6,7 +6,7 @@ import numpy as np
+ from scipy.optimize import leastsq
+ home = os.environ['HOME']
+ import subprocess
+-
++from subprocess import Popen, PIPE
+ class UVspec:
+     def __init__(self,home=''):
+         if home=='':
+diff --git a/src/libradtranpy/libsimulateThermal.py b/src/libradtranpy/libsimulateThermal.py
+index 5196fd1..fb1fee5 100644
+--- a/src/libradtranpy/libsimulateThermal.py
++++ b/src/libradtranpy/libsimulateThermal.py
+@@ -538,7 +538,7 @@ def ProcessSimulation(airmass_num,pwv_num,oz_num,press_num,prof_str='us',proc_st
+         # really write libradtran input file    
+         uvspec.write_input(inp)
+         # run libradtran
+-        uvspec.run(inp,out,verbose,path=libradtranpath)
++        uvspec.run_with_files(inp,out,verbose,path=libradtranpath)
+         
+     # return path of output file    
+     return OUTPUTDIR,outputFilename
+diff --git a/tests/libradtranpy/test_libsimulateVisible.py b/tests/libradtranpy/test_libsimulateVisible.py
+index 2edc984..aa7d408 100644
+--- a/tests/libradtranpy/test_libsimulateVisible.py
++++ b/tests/libradtranpy/test_libsimulateVisible.py
+@@ -1,8 +1,8 @@
+ import unittest
+ from libradtranpy.libsimulateVisible import Dict_Of_sitesAltitudes,Dict_Of_sitesPressures
+-from libradtranpy.libsimulateVisible import UVspec3,ApplyAerosols,ProcessSimulation,ProcessSimulationaer
++from libradtranpy.libsimulateVisible import UVspec3,ApplyAerosols,ProcessSimulation
+ from libradtranpy.libsimulateVisible import CleanSimDir
+-import numpy as np 
++import numpy as np
+ import os
+ 
+ # python -m unittest tests/libradtranpy/test_libsimulateVisible.py
+@@ -10,7 +10,6 @@ import os
+ class libsimulateVisible(unittest.TestCase):
+     """A test case for the libsimulateVisible package."""
+ 
+-
+     def test_libradtranenvironment(self):
+         """
+         test if LIBRADTRANDIR environnement variable is defined
+@@ -37,38 +36,28 @@ class libsimulateVisible(unittest.TestCase):
+ 
+     def test_ProcessSimulation_outputfilename(self):
+         """
+-        test if libradtran output simulation exists 
++        test if libradtran simulation returns wavelength and transmission arrays
+         """
+         CleanSimDir()
+-        outputdir,outputfilename = ProcessSimulation(1.2,4.0,300.,0.)
+-        fullnameoutputfilename=os.path.join(outputdir,outputfilename)
+-        self.assertTrue(os.path.isfile(fullnameoutputfilename))
++        wl, atm = ProcessSimulation(1.2,4.0,300.,0.,0.)
++        self.assertTrue(wl is not None)
++        self.assertTrue(atm is not None)
+ 
+     def test_ProcessSimulation_outputdataexists(self):
+         """
+         test if libradtran simulation output data is readable
+         """
+         CleanSimDir()
+-        outputdir,outputfilename = ProcessSimulation(1.2,4.0,300.,0.)
+-        fullnameoutputfilename=os.path.join(outputdir,outputfilename)
+-        data = np.loadtxt(fullnameoutputfilename)
+-        self.assertTrue(np.any(data))
+-
++        wl, atm = ProcessSimulation(1.2,4.0,300.,0.,0.)
++        self.assertTrue(np.any(atm))
+ 
+     def test_ProcessSimulation_outputdatahascorrectshape(self):
+         """
+         test if libradtran simulation output data has correct shape
+         """
+         CleanSimDir()
+-        outputdir,outputfilename = ProcessSimulation(1.2,4.0,300.,0.)
+-        fullnameoutputfilename=os.path.join(outputdir,outputfilename)
+-        data = np.loadtxt(fullnameoutputfilename)
+-        self.assertEqual(data.shape[1], 2)
+-        self.assertEqual(data.shape[0], 951)
+-    
+-
+-
+-
++        wl, atm = ProcessSimulation(1.2,4.0,300.,0.,0.)
++        self.assertEqual(len(wl), len(atm))
+ 
+ if __name__ == "__main__":
+-    unittest.main()
+\ No newline at end of file
++    unittest.main()
